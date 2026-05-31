@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.eggs/
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+
+# IDE
+.codebuddy/
+.vscode/
+.idea/
+
+# WorkBuddy
+.workbuddy/
+
+# Logs & temp
+*.log
+app.log
+nul
+
+# Cookies / secrets
+cookies.json
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# tmp directory
+tmp/
+
+# Screenshots directory (lazypigquant)
+lazypigquant/screenshots/
+
+# Generated reports (HTML)
+*.html
