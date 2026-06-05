@@ -1,0 +1,6 @@
+# QMT 策略依赖
+# xtquant 需手动安装，不在 PyPI 上
+# 安装方式: pip install xtquant -i https://pypi.xtquant.com/simple
+
+# 其他依赖（如有需要可添加）
+# pandas

@@ -12,6 +12,7 @@ import os
 import sys
 import subprocess
 import json
+import threading
 from datetime import datetime
 
 from flask import Flask, jsonify, abort
@@ -24,23 +25,46 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
 
+# 刷新锁：防止多个请求同时触发脚本执行互相干扰
+_refresh_lock = threading.Lock()
+_PYTHON = r"C:\ProgramData\miniconda3\envs\ashare\python.exe"
+
 
 # ============================================================
 # 工具函数
 # ============================================================
 
 def run_script(script_name):
+    """执行子脚本，返回 (success, output)。
+    先尝试 in-process exec，失败时回退到 subprocess。
+    """
     script_path = os.path.join(BASE_DIR, script_name)
     if not os.path.exists(script_path):
         return False, "脚本不存在: " + script_name
     try:
-        result = subprocess.run(
-            [sys.executable, script_path],
-            capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=120, cwd=BASE_DIR
-        )
-        output = result.stdout + "\n" + result.stderr
-        return (result.returncode == 0), output
+        import io, contextlib, traceback
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        old_cwd = os.getcwd()
+        try:
+            os.chdir(BASE_DIR)
+            # 用独立的 __dict__ 避免污染主进程全局变量
+            ns = {"__name__": "__main__", "__file__": script_path}
+            with open(script_path, "r", encoding="utf-8") as f:
+                code = f.read()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                exec(compile(code, script_path, "exec"), ns)
+            output = stdout_buf.getvalue() + "\n" + stderr_buf.getvalue()
+            return True, output
+        except SystemExit as e:
+            output = stdout_buf.getvalue() + "\n" + stderr_buf.getvalue()
+            return (e.code == 0 or e.code is None), output + "\n[exit " + str(e.code) + "]"
+        except Exception:
+            output = stdout_buf.getvalue() + "\n" + stderr_buf.getvalue()
+            output += "\n" + traceback.format_exc()
+            return False, output
+        finally:
+            os.chdir(old_cwd)
     except Exception as e:
         return False, str(e)
 
@@ -388,6 +412,11 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
         <div class="title">各标的 PnL 明细</div>
         <div class="desc">每只标的持仓盈亏、交易盈亏、手续费明细表格</div>
     </a>
+    <a href="/multi-strategy" class="nav-card" target="_blank">
+        <div class="icon">&#x1F4C9;</div>
+        <div class="title">多策略盈亏统计</div>
+        <div class="desc">多策略 PnL 曲线对比、累计盈亏柱状图、汇总曲线</div>
+    </a>
 </div>
 
 <div class="footer">
@@ -397,44 +426,8 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
 </div>
 
 <script>
-(function() {
-    // 用 sessionStorage 防重：同一标签页会话内只刷新一次
-    var KEY = '_xhs_autorefresh_done';
-    if (sessionStorage.getItem(KEY)) return;
-
-    var statusBar = document.createElement('div');
-    statusBar.style.cssText = 'position:fixed;bottom:16px;right:16px;'
-        + 'background:#1a1d27;border:1px solid #f59e0b;border-radius:10px;'
-        + 'padding:10px 18px;color:#f59e0b;font-size:13px;z-index:9999;'
-        + 'font-family:-apple-system,"Microsoft YaHei",sans-serif;';
-    statusBar.innerHTML = '&#x1F504; 正在自动刷新数据...';
-    document.body.appendChild(statusBar);
-
-    fetch('/api/auto-refresh')
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            sessionStorage.setItem(KEY, '1');
-            if (data.success) {
-                statusBar.style.borderColor = '#22c55e';
-                statusBar.style.color = '#22c55e';
-                statusBar.innerHTML = '&#x2705; 数据已自动刷新（' + data.timestamp + '）';
-            } else {
-                statusBar.style.borderColor = '#ef4444';
-                statusBar.style.color = '#ef4444';
-                statusBar.innerHTML = '&#x26A0; 自动刷新部分失败，请手动重试';
-            }
-            setTimeout(function() {
-                statusBar.style.transition = 'opacity 0.5s';
-                statusBar.style.opacity = '0';
-                setTimeout(function() { statusBar.remove(); }, 500);
-            }, 4000);
-        })
-        .catch(function() {
-            statusBar.style.borderColor = '#ef4444';
-            statusBar.style.color = '#ef4444';
-            statusBar.innerHTML = '&#x26A0; 自动刷新请求失败，请手动刷新';
-        });
-})();
+// 自动刷新已禁用：防止与手动刷新并发冲突
+// 数据请通过首页「刷新数据」按钮手动触发
 </script>
 
 </body>
@@ -625,20 +618,36 @@ def stock_pnl():
     return html
 
 
+@app.route("/multi-strategy")
+def multi_strategy():
+    from multi_strategy_view import build_multi_strategy_html
+    return build_multi_strategy_html()
+
+
 @app.route("/refresh")
 def refresh():
-    results = {}
-    ok1, out1 = run_script("pnl_engine.py")
-    results["pnl_engine"] = {"success": ok1, "output": out1[-500:] if out1 else ""}
+    if not _refresh_lock.acquire(blocking=False):
+        return ("<html><body style='background:#0f1117;color:#f59e0b;"
+                "font-family:-apple-system,sans-serif;padding:40px;'>"
+                "<h2>&#x23F3; 正在刷新中，请稍候...</h2>"
+                "<p>上一次刷新还未完成，请 10 秒后再试。</p>"
+                "<a href='/' style='color:#3b82f6;'>返回首页</a>"
+                "</body></html>"), 429
+    try:
+        results = {}
+        ok1, out1 = run_script("pnl_engine.py")
+        results["pnl_engine"] = {"success": ok1, "output": out1[-500:] if out1 else ""}
 
-    ok2, out2 = run_script("report.py")
-    results["report"] = {"success": ok2, "output": out2[-500:] if out2 else ""}
+        ok2, out2 = run_script("report.py")
+        results["report"] = {"success": ok2, "output": out2[-500:] if out2 else ""}
 
-    ok3, out3 = run_script("flow_stats.py")
-    results["flow_stats"] = {"success": ok3, "output": out3[-500:] if out3 else ""}
+        ok3, out3 = run_script("flow_stats.py")
+        results["flow_stats"] = {"success": ok3, "output": out3[-500:] if out3 else ""}
 
-    ok4, out4 = run_script("position_view.py")
-    results["position_view"] = {"success": ok4, "output": out4[-500:] if out4 else ""}
+        ok4, out4 = run_script("position_view.py")
+        results["position_view"] = {"success": ok4, "output": out4[-500:] if out4 else ""}
+    finally:
+        _refresh_lock.release()
 
     all_ok = all([ok1, ok2, ok3, ok4])
     status_color = "#22c55e" if all_ok else "#ef4444"
@@ -698,18 +707,24 @@ def refresh():
 @app.route("/api/auto-refresh")
 def api_auto_refresh():
     """后台自动刷新接口：运行全部计算脚本，返回 JSON"""
-    results = {}
-    ok1, out1 = run_script("pnl_engine.py")
-    results["pnl_engine"] = {"success": ok1, "output": out1[-300:] if out1 else ""}
+    if not _refresh_lock.acquire(blocking=False):
+        return jsonify({"success": False, "message": "刷新进行中，请稍后重试",
+                        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+    try:
+        results = {}
+        ok1, out1 = run_script("pnl_engine.py")
+        results["pnl_engine"] = {"success": ok1, "output": out1[-300:] if out1 else ""}
 
-    ok2, out2 = run_script("report.py")
-    results["report"] = {"success": ok2, "output": out2[-300:] if out2 else ""}
+        ok2, out2 = run_script("report.py")
+        results["report"] = {"success": ok2, "output": out2[-300:] if out2 else ""}
 
-    ok3, out3 = run_script("flow_stats.py")
-    results["flow_stats"] = {"success": ok3, "output": out3[-300:] if out3 else ""}
+        ok3, out3 = run_script("flow_stats.py")
+        results["flow_stats"] = {"success": ok3, "output": out3[-300:] if out3 else ""}
 
-    ok4, out4 = run_script("position_view.py")
-    results["position_view"] = {"success": ok4, "output": out4[-300:] if out4 else ""}
+        ok4, out4 = run_script("position_view.py")
+        results["position_view"] = {"success": ok4, "output": out4[-300:] if out4 else ""}
+    finally:
+        _refresh_lock.release()
 
     all_ok = all([ok1, ok2, ok3, ok4])
     return jsonify({
