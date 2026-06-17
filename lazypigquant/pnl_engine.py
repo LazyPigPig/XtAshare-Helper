@@ -24,6 +24,18 @@ POSITION_DIR = os.path.join(DATA_ROOT, "position")
 TRADES_DIR = os.path.join(DATA_ROOT, "trades")
 PNL_CSV = os.path.join(DATA_ROOT, "pnl", "pnl_grid.csv")
 
+# 选择性回溯：与 realized_pnl.py 保持一致，这些标的从指定日期开始计算
+SELECTIVE_START_DATE = {
+    159869: "20260601",  # 游戏ETF
+    515880: "20260601",  # 通信ETF
+    512480: "20260601",  # 半导体ETF
+    512980: "20260601",  # 传媒ETF
+    159518: "20260601",  # 标普油气ETF嘉实
+    159732: "20260601",  # 消费电子ETF华夏
+    515230: "20260601",  # 软件ETF国泰
+    159562: "20260601",  # 黄金股ETF华夏
+}
+
 UNIVERSE = [
 '501018',
 '510500',
@@ -47,7 +59,16 @@ UNIVERSE = [
 '164824',
 '159915',
 '515100',
-'588000'
+'588000',
+# 新加入的品种
+'159869',  # 游戏ETF
+'515880',  # 通信ETF
+'512480',  # 半导体ETF
+'512980',  # 传媒ETF
+'159518',  # 标普油气ETF嘉实
+'159732',  # 消费电子ETF华夏
+'515230',  # 软件ETF国泰
+'159562',  # 黄金股ETF华夏
 ]
 UNIVERSE_INT = [int(i) for i in UNIVERSE]
 
@@ -102,6 +123,10 @@ def load_position(date_str):
         # 用 MarketValue / VolumeTotal 反推 MarketPrice
         df['MarketPrice'] = df['MarketValue'].astype(float) / df['VolumeTotal'].astype(float).replace(0, np.nan)
     df = df[df['SecurityID'].isin(UNIVERSE_INT)]
+    # 选择性回溯：对指定标的，忽略 start_date 之前的持仓贡献
+    for sid, start_date in SELECTIVE_START_DATE.items():
+        if sid in UNIVERSE_INT and date_str < start_date:
+            df = df[df['SecurityID'] != sid]
     df['SecurityID'] = df['SecurityID'].astype(int)
     return df
 
@@ -117,6 +142,10 @@ def load_trades(date_str):
         return None
     df = pd.read_csv(filepath)
     df = df[df['SecurityID'].isin(UNIVERSE_INT)]
+    # 选择性回溯：对指定标的，忽略 start_date 之前的交易
+    for sid, start_date in SELECTIVE_START_DATE.items():
+        if sid in UNIVERSE_INT and date_str < start_date:
+            df = df[df['SecurityID'] != sid]
     # 处理空文件或无匹配行的情况
     if df.empty:
         return None

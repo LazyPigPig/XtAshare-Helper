@@ -417,6 +417,16 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
         <div class="title">多策略盈亏统计</div>
         <div class="desc">多策略 PnL 曲线对比、累计盈亏柱状图、汇总曲线</div>
     </a>
+    <a href="/realized-pnl" class="nav-card" target="_blank">
+        <div class="icon">&#x1F4B1;</div>
+        <div class="title">已实现收益（LIFO）</div>
+        <div class="desc">基于逐笔成交流水的后进先出法核算，按标的/日期汇总</div>
+    </a>
+    <a href="/unrealized-pnl" class="nav-card" target="_blank">
+        <div class="icon">&#x1F4C8;</div>
+        <div class="title">未实现收益</div>
+        <div class="desc">基于持仓数据的浮动盈亏核算，成本 vs 市值</div>
+    </a>
 </div>
 
 <div class="footer">
@@ -616,6 +626,18 @@ def stock_pnl():
     if html is None:
         return "<h2 style='color:#ef4444;padding:40px;'>暂无 PnL 数据，请先点击首页「刷新数据」。</h2>", 404
     return html
+
+
+@app.route("/realized-pnl")
+def realized_pnl():
+    from realized_pnl import build_realized_pnl_html
+    return build_realized_pnl_html()
+
+
+@app.route("/unrealized-pnl")
+def unrealized_pnl():
+    from unrealized_pnl import build_unrealized_pnl_html
+    return build_unrealized_pnl_html()
 
 
 @app.route("/multi-strategy")
