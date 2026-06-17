@@ -5,9 +5,9 @@
 ## 前提条件
 
 ### 1. 国金证券 QMT 交易端
+启动MiniQmt进程:
 
-- 已安装 **国金证券 QMT 交易端**（路径: `C:\国金证券QMT交易端\`）
-- 已登录并保持运行中（进程: `XtItClient.exe`）
+C:\国金证券QMT交易端\bin.x64\XtMiniQMT.exe
 
 ### 2. Python 环境
 

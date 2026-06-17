@@ -1,0 +1,13 @@
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:9000
+ * Running on http://10.0.28.6:9000
+Press CTRL+C to quit
+127.0.0.1 - - [15/Jun/2026 10:11:09] "GET /realized-pnl HTTP/1.1" 200 -
+127.0.0.1 - - [15/Jun/2026 10:11:14] "GET /realized-pnl HTTP/1.1" 200 -
+58.246.155.117 - - [15/Jun/2026 10:12:43] "GET / HTTP/1.1" 200 -
+58.246.155.117 - - [15/Jun/2026 10:12:58] "GET / HTTP/1.1" 200 -
+58.246.155.117 - - [15/Jun/2026 10:13:29] "GET /realized-pnl HTTP/1.1" 200 -
+185.93.89.79 - - [15/Jun/2026 10:13:52] code 400, message Bad request version ('SCRIPT_FILENAME/AAAAAAAAAA\x0e\x03REQUEST_METHODGET\x00\x01\x04\x00\x01\x00\x00\x00\x00\x01\x05\x00\x01\x00\x00\x00\x00')
+185.93.89.79 - - [15/Jun/2026 10:13:52] "\x01\x01\x00\x01\x00\x08\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x01\x04\x00\x01\x00G\x01\x00\x0b\x0bSCRIPT_NAME/AAAAAAAAAA\x0f\x0bSCRIPT_FILENAME/AAAAAAAAAA\x0e\x03REQUEST_METHODGET\x00\x01\x04\x00\x01\x00\x00\x00\x00\x01\x05\x00\x01\x00\x00\x00\x00" 400 -
+58.246.155.117 - - [15/Jun/2026 10:19:25] "GET /realized-pnl HTTP/1.1" 200 -

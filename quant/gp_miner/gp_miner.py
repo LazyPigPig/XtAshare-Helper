@@ -114,31 +114,58 @@ class GPFactorMiner:
                  population_size: int = 500,
                  forward_days: int = 5,
                  n_jobs: int = 1,
-                 random_state: int = 42):
-        self.n_components   = n_components
-        self.generations    = generations
-        self.population_size = population_size
-        self.forward_days   = forward_days
-        self.n_jobs         = n_jobs
-        self.random_state   = random_state
-        self._transformer   = None
-        self._feature_names = None
+                 random_state: int = 42,
+                 parsimony_coefficient: float = 0.01,  # 提高：惩罚复杂度
+                 tournament_size: int = 20,             # 锦标赛规模
+                 init_depth: tuple = (2, 6),             # 初始树深度范围
+                 p_crossover: float = 0.7,              # 交叉概率（降低）
+                 p_subtree_mutation: float = 0.1,       # 子树变异（提高）
+                 p_hoist_mutation: float = 0.05,        # 提升变异
+                 p_point_mutation: float = 0.1,         # 点变异（提高）
+                 p_point_replace: float = 0.1,          # 点替换概率
+                 max_samples: float = 0.8,
+                 feature_names: list[str] | None = None,
+                 feature_selection: str = "auto"):      # 特征选择策略
+        self.n_components            = n_components
+        self.generations             = generations
+        self.population_size         = population_size
+        self.forward_days            = forward_days
+        self.n_jobs                  = n_jobs
+        self.random_state            = random_state
+        self.parsimony_coefficient   = parsimony_coefficient
+        self.tournament_size         = tournament_size
+        self.init_depth              = init_depth
+        self.p_crossover             = p_crossover
+        self.p_subtree_mutation      = p_subtree_mutation
+        self.p_hoist_mutation        = p_hoist_mutation
+        self.p_point_mutation        = p_point_mutation
+        self.p_point_replace         = p_point_replace
+        self.max_samples             = max_samples
+        self._feature_names          = feature_names
+        self._transformer            = None
 
     def _make_transformer(self):
         return SymbolicTransformer(
-            generations      = self.generations,
-            population_size  = self.population_size,
-            hall_of_fame     = max(20, self.n_components * 4),
-            n_components     = self.n_components,
-            function_set     = ("add", "sub", "mul", safe_div,
-                                safe_log, safe_sqrt, "abs", "neg",
-                                "max", "min"),
-            metric           = "spearman",   # 用Spearman相关系数做适应度
-            parsimony_coefficient = 0.001,
-            max_samples      = 0.8,
-            verbose          = 1,            # 打印每代进度，防止超时
-            random_state     = self.random_state,
-            n_jobs           = self.n_jobs,
+            generations              = self.generations,
+            population_size          = self.population_size,
+            hall_of_fame             = max(100, self.n_components * 20),  # 扩大候选池
+            n_components             = self.n_components,
+            function_set             = ("add", "sub", "mul", safe_div,
+                                         safe_log, safe_sqrt, "abs", "neg",
+                                         "max", "min"),
+            metric                   = "spearman",
+            parsimony_coefficient    = self.parsimony_coefficient,
+            random_state             = self.random_state,
+            n_jobs                   = self.n_jobs,
+            max_samples              = self.max_samples,
+            tournament_size          = self.tournament_size,
+            init_depth               = self.init_depth,
+            p_crossover              = self.p_crossover,
+            p_subtree_mutation       = self.p_subtree_mutation,
+            p_hoist_mutation         = self.p_hoist_mutation,
+            p_point_mutation         = self.p_point_mutation,
+            p_point_replace          = self.p_point_replace,
+            verbose                  = 1,
         )
 
     def fit(self,
