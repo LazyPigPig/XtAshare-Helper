@@ -9,6 +9,7 @@ lazypigquant - PnL 计算引擎
 
 import os
 import glob
+import json
 import re
 from datetime import datetime
 
@@ -24,17 +25,17 @@ POSITION_DIR = os.path.join(DATA_ROOT, "position")
 TRADES_DIR = os.path.join(DATA_ROOT, "trades")
 PNL_CSV = os.path.join(DATA_ROOT, "pnl", "pnl_grid.csv")
 
-# 选择性回溯：与 realized_pnl.py 保持一致，这些标的从指定日期开始计算
-SELECTIVE_START_DATE = {
-    159869: "20260601",  # 游戏ETF
-    515880: "20260601",  # 通信ETF
-    512480: "20260601",  # 半导体ETF
-    512980: "20260601",  # 传媒ETF
-    159518: "20260601",  # 标普油气ETF嘉实
-    159732: "20260601",  # 消费电子ETF华夏
-    515230: "20260601",  # 软件ETF国泰
-    159562: "20260601",  # 黄金股ETF华夏
-}
+# 选择性回溯：与 realized_pnl.py 共享配置
+SELECTIVE_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "selective_config.json")
+
+def get_selective_start_date():
+    """读取选择性回溯配置"""
+    try:
+        with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return {int(k): v for k, v in raw.items()}
+    except (FileNotFoundError, json.JSONDecodeError, ValueError):
+        return {}
 
 UNIVERSE = [
 '501018',
@@ -124,7 +125,8 @@ def load_position(date_str):
         df['MarketPrice'] = df['MarketValue'].astype(float) / df['VolumeTotal'].astype(float).replace(0, np.nan)
     df = df[df['SecurityID'].isin(UNIVERSE_INT)]
     # 选择性回溯：对指定标的，忽略 start_date 之前的持仓贡献
-    for sid, start_date in SELECTIVE_START_DATE.items():
+    _selective_pnl = get_selective_start_date()
+    for sid, start_date in _selective_pnl.items():
         if sid in UNIVERSE_INT and date_str < start_date:
             df = df[df['SecurityID'] != sid]
     df['SecurityID'] = df['SecurityID'].astype(int)
@@ -143,7 +145,8 @@ def load_trades(date_str):
     df = pd.read_csv(filepath)
     df = df[df['SecurityID'].isin(UNIVERSE_INT)]
     # 选择性回溯：对指定标的，忽略 start_date 之前的交易
-    for sid, start_date in SELECTIVE_START_DATE.items():
+    _selective_pnl = get_selective_start_date()
+    for sid, start_date in _selective_pnl.items():
         if sid in UNIVERSE_INT and date_str < start_date:
             df = df[df['SecurityID'] != sid]
     # 处理空文件或无匹配行的情况

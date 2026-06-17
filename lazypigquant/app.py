@@ -15,7 +15,7 @@ import json
 import threading
 from datetime import datetime
 
-from flask import Flask, jsonify, abort
+from flask import Flask, jsonify, abort, request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -427,6 +427,11 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
         <div class="title">未实现收益</div>
         <div class="desc">基于持仓数据的浮动盈亏核算，成本 vs 市值</div>
     </a>
+    <a href="/adapter" class="nav-card">
+        <div class="icon">&#x2699;</div>
+        <div class="title">适配器</div>
+        <div class="desc">管理 SELECTIVE_START_DATE 配置，控制标的历史回溯起始日期</div>
+    </a>
 </div>
 
 <div class="footer">
@@ -638,6 +643,43 @@ def realized_pnl():
 def unrealized_pnl():
     from unrealized_pnl import build_unrealized_pnl_html
     return build_unrealized_pnl_html()
+
+
+@app.route("/adapter", methods=["GET", "POST"])
+def adapter():
+    try:
+        from adapter import build_adapter_html, load_config, save_config
+
+        message = ""
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            sid = request.form.get("sid", "").strip()
+            date = request.form.get("date", "").strip()
+            config = load_config()
+
+            if action == "add":
+                if sid and sid not in config:
+                    config[sid] = date if date else "20260601"
+                    save_config(config)
+                    message = f"已添加 {sid}，起始日期 {config[sid]}"
+                elif sid in config:
+                    message = f"{sid} 已存在"
+
+            elif action == "update":
+                if sid in config:
+                    config[sid] = date
+                    save_config(config)
+                    message = f"已更新 {sid}，起始日期 {date}"
+
+            elif action == "remove":
+                if sid in config:
+                    del config[sid]
+                    save_config(config)
+                    message = f"已删除 {sid}"
+
+        return build_adapter_html(message)
+    except Exception as e:
+        return f"<pre style='color:#ef4444;padding:20px;'>{e}</pre>"
 
 
 @app.route("/multi-strategy")

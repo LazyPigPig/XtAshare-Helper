@@ -10,6 +10,7 @@
 - 按日期汇总的已实现收益序列
 """
 import csv
+import json
 import logging
 import os
 import re
@@ -25,17 +26,17 @@ POSITION_DIR = r"C:\fileexportqmt\position"
 UNIVERSE = None  # 懒加载，首次调用时从position文件读取
 
 # 选择性回溯：指定标的从某个日期开始计算，之前的流水忽略
-# {SecurityID: start_date_YYYYMMDD}
-SELECTIVE_START_DATE = {
-    159869: "20260601",  # 游戏ETF
-    515880: "20260601",  # 通信ETF
-    512480: "20260601",  # 半导体ETF
-    512980: "20260601",  # 传媒ETF
-    159518: "20260601",  # 标普油气ETF嘉实
-    159732: "20260601",  # 消费电子ETF华夏
-    515230: "20260601",  # 软件ETF国泰
-    159562: "20260601",  # 黄金股ETF华夏
-}
+# 从 JSON 配置文件读取，可通过 /adapter 页面修改
+SELECTIVE_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "selective_config.json")
+
+def get_selective_start_date():
+    """读取选择性回溯配置"""
+    try:
+        with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return {int(k): v for k, v in raw.items()}
+    except (FileNotFoundError, json.JSONDecodeError, ValueError):
+        return {}
 
 
 def get_universe():
@@ -161,7 +162,7 @@ def calc_realized_pnl_lifo():
                     continue
 
                 # 选择性回溯：对部分标的忽略指定日期之前的交易
-                if sec_id in SELECTIVE_START_DATE and trade_date < SELECTIVE_START_DATE[sec_id]:
+                if sec_id in get_selective_start_date() and trade_date < get_selective_start_date()[sec_id]:
                     continue
 
                 direction = int(row.get("Direction", 0))
@@ -427,11 +428,11 @@ def build_realized_pnl_html(stocks=None, total_realized=None, total_trades=None,
 
     # 选择性回溯提示
     selective_notice = ""
-    if SELECTIVE_START_DATE:
-        # 从stocks结果中提取名称
+    _selective_conf = get_selective_start_date()
+    if _selective_conf:
         name_map = {s['sec_id']: s['name'] for s in stocks}
         items = []
-        for sid, date in SELECTIVE_START_DATE.items():
+        for sid, date in _selective_conf.items():
             sname = name_map.get(sid, str(sid))
             items.append(f"{sname}({sid}) from {date[:4]}-{date[4:6]}-{date[6:]}")
         selective_notice = f"""
