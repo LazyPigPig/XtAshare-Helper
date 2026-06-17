@@ -34,9 +34,18 @@ def get_selective_start_date():
     try:
         with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
             raw = json.load(f)
-        return {int(k): v for k, v in raw.items()}
+        return {int(k): v for k, v in raw.items() if k != "_start_pnl"}
     except (FileNotFoundError, json.JSONDecodeError, ValueError):
         return {}
+
+def get_start_pnl():
+    """读取起始 PnL 配置"""
+    try:
+        with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return float(raw.get("_start_pnl", 0))
+    except (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError):
+        return 0
 
 
 def get_universe():

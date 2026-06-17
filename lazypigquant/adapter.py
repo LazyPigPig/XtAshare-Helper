@@ -14,11 +14,14 @@ def load_config():
         with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+        return {"_start_pnl": 0}
 
 
 def save_config(config):
     """保存配置"""
+    # 确保 _start_pnl 始终存在
+    if "_start_pnl" not in config:
+        config["_start_pnl"] = 0
     with open(SELECTIVE_CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
     return True
@@ -76,9 +79,25 @@ def build_adapter_html(message=""):
         msg_type = "msg-success" if "成功" in message or "已" in message else "msg-error"
         msg_html = f'<div class="{msg_type}">{message}</div>'
 
-    # 配置表格
+    # 起始 PnL 配置
+    start_pnl = config.get("_start_pnl", 0)
+    start_pnl_section = f"""
+    <div class="card">
+        <div class="section-title">起始 PnL</div>
+        <div class="form-row">
+            <input type="text" id="start_pnl_input" value="{start_pnl}" style="flex:0.5;" placeholder="累积盈亏起始基数">
+            <button class="btn btn-primary" onclick="updateStartPnl()">更新</button>
+        </div>
+        <div style="color:var(--text-dim);font-size:12px;margin-top:8px;">
+            该数值将作为累积盈亏曲线的起始基数。例如设为 100000，则曲线从 +100,000 开始。
+        </div>
+    </div>"""
+
+    # 配置表格（跳过 _start_pnl）
     rows = ""
     for sid_str, date_str in sorted(config.items()):
+        if sid_str == "_start_pnl":
+            continue
         sid = int(sid_str)
         sname = ""
         try:
@@ -140,6 +159,7 @@ def build_adapter_html(message=""):
         <input type="hidden" name="action" id="actionInput">
         <input type="hidden" name="sid" id="sidInput">
         <input type="hidden" name="date" id="dateInput">
+        <input type="hidden" name="pnl" id="pnlInput">
     </form>"""
 
     # JS
@@ -170,6 +190,13 @@ def build_adapter_html(message=""):
         document.getElementById('dateInput').value = date;
         document.getElementById('actionForm').submit();
     }
+    function updateStartPnl() {
+        var pnl = document.getElementById('start_pnl_input').value.trim();
+        if (pnl === '' || isNaN(parseFloat(pnl))) { alert('请输入有效数字'); return; }
+        document.getElementById('actionInput').value = 'start_pnl';
+        document.getElementById('pnlInput').value = pnl;
+        document.getElementById('actionForm').submit();
+    }
     </script>"""
 
     return f"""<!DOCTYPE html>
@@ -178,6 +205,7 @@ def build_adapter_html(message=""):
 {css}</head><body>
 {nav}{title}{subtitle}
 {msg_html}
+{start_pnl_section}
 {table}
 {add_form}
 {hidden_form}

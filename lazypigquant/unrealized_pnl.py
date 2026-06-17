@@ -120,30 +120,40 @@ def build_unrealized_curve():
     total_df["date"] = total_df["date"].astype(str).str.replace("-", "")
     total_dict = dict(zip(total_df["date"], total_df["cum_pnl"]))
 
-    # 2. 获取已实现收益逐日数据
+    # 2. 获取起始 PnL 偏移量（作为累积盈亏的起始基数）
+    from realized_pnl import get_start_pnl
+    start_pnl = get_start_pnl()
+
+    # 3. 获取已实现收益逐日数据
     from realized_pnl import calc_realized_pnl_lifo
     _, daily_dict, _ = calc_realized_pnl_lifo()
 
-    # 3. 按日期对齐计算
-    sorted_dates = sorted(total_dict.keys())
+    # 4. 合并日期集合：包含 pnl_series 和 LIFO 中所有有交易的日期
+    all_dates = set(total_dict.keys()) | set(daily_dict.keys())
+    sorted_dates = sorted(all_dates)
     realized_cum = 0.0
     chart_data = []
+    last_total = 0.0
 
     for date_str in sorted_dates:
-        total_cum = total_dict[date_str]
+        total_cum = total_dict.get(date_str, last_total)
+        last_total = total_cum
         realized_cum += daily_dict.get(date_str, 0)
-        unrealized_cum = round(total_cum - realized_cum, 2)
+
+        # 累计盈亏 = 原始累计 + 起始基数
+        total_with_base = total_cum + start_pnl
+        unrealized_cum = round(total_with_base - realized_cum, 2)
 
         fmt_date = date_str[:4] + "-" + date_str[4:6] + "-" + date_str[6:]
         chart_data.append({
             "d": fmt_date,
-            "total": round(total_cum, 2),
+            "total": round(total_with_base, 2),
             "realized": round(realized_cum, 2),
             "unrealized": unrealized_cum,
         })
 
     latest = chart_data[-1]["unrealized"] if chart_data else 0
-    return chart_data, latest, total_df.shape[0]
+    return chart_data, latest, len(chart_data)
 
 
 def build_unrealized_pnl_html():

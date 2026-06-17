@@ -98,15 +98,29 @@ def _fmt_pct(v):
 
 def get_pnl_summary():
     import pandas as pd
+    import json
+
     csv_path = os.path.join(BASE_DIR, "pnl_series.csv")
     if not os.path.exists(csv_path):
         return None
     df = pd.read_csv(csv_path)
     if len(df) == 0:
         return None
+
+    # 读取起始 PnL
+    cfg_path = os.path.join(BASE_DIR, "selective_config.json")
+    start_pnl = 0
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+            start_pnl = float(raw.get("_start_pnl", 0))
+    except Exception:
+        pass
+
     total_return = df['return_pct'].iloc[-1] if 'return_pct' in df.columns else 0
     max_dd = df['drawdown'].min() if 'drawdown' in df.columns else 0
     cum_pnl = df['cum_pnl'].iloc[-1] if 'cum_pnl' in df.columns else 0
+    cum_pnl = float(cum_pnl) + start_pnl
     return {
         "cum_pnl": float(cum_pnl),
         "cum_pnl_str": _fmt_int(cum_pnl),
@@ -676,6 +690,16 @@ def adapter():
                     del config[sid]
                     save_config(config)
                     message = f"已删除 {sid}"
+
+            elif action == "start_pnl":
+                pnl = request.form.get("pnl", "0").strip()
+                try:
+                    val = float(pnl)
+                    config["_start_pnl"] = val
+                    save_config(config)
+                    message = f"已更新起始 PnL 为 {val:+,.2f}"
+                except ValueError:
+                    message = "无效的数值"
 
         return build_adapter_html(message)
     except Exception as e:

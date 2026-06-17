@@ -105,17 +105,33 @@ def build_monthly_heatmap_data(df):
 def generate_html_report(pnl_df, output_path):
     """生成完整 HTML 可视化报告"""
     metrics = calc_metrics(pnl_df)
+
+    # 读取起始 PnL 偏移量
+    import json, os
+    cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "selective_config.json")
+    start_pnl = 0
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+            start_pnl = float(raw.get("_start_pnl", 0))
+    except Exception:
+        pass
+
+    # 应用到累计盈亏指标
+    if start_pnl != 0:
+        metrics['cum_pnl'] = metrics.get('cum_pnl', 0) + start_pnl
+
     heatmap_df = build_monthly_heatmap_data(pnl_df)
 
-    # 准备图表数据
+    # 准备图表数据（累计盈亏 + 起始基数）
     dates = pnl_df['date'].tolist()
-    cum_pnl = [round(x, 2) for x in pnl_df['cum_pnl'].tolist()]
+    cum_pnl = [round(x + start_pnl, 2) for x in pnl_df['cum_pnl'].tolist()]
     daily_pnl = [round(x, 0) for x in pnl_df['total_pnl'].tolist()]
     drawdowns = [round(x, 2) for x in pnl_df['drawdown'].tolist()]
     returns = [round(x, 4) for x in pnl_df['return_pct'].tolist()]
 
-    # 净值序列
-    net_values = [round(x, 2) for x in pnl_df['net_value'].tolist()]
+    # 净值序列（累计盈亏 + 起始基数）
+    net_values = [round(x + start_pnl, 2) for x in pnl_df['net_value'].tolist()]
 
     # 月度热力图数据
     years = sorted(heatmap_df['year'].unique())

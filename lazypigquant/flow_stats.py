@@ -17,16 +17,41 @@ import pandas as pd
 # ============================================================
 DATA_ROOT = r"C:\fileexportqmt"
 TRADES_DIR = os.path.join(DATA_ROOT, "trades")
+POSITION_DIR = os.path.join(DATA_ROOT, "position")
 
-# 仍保留 universe 过滤（只统计这些代码），但名称不再手动维护
-UNIVERSE = [
-    '501018', '510500', '512100', '513080', '513180',
-    '513280', '513290', '513310', '513400', '513500',
-    '513520', '513630', '513730', '518880', '520870',
-    '159329', '159509', '159561', '159985', '164824',
-    '159915', '511380', '515100', '160723',
-]
-UNIVERSE_INT = [int(i) for i in UNIVERSE]
+# 选择性回溯配置路径
+SELECTIVE_CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "selective_config.json")
+
+
+def get_dynamic_universe():
+    """从最新持仓文件读取所有标的代码，合并 SELECTIVE_START_DATE 中的品种"""
+    codes = set()
+
+    # 1. 从持仓文件获取
+    if os.path.isdir(POSITION_DIR):
+        files = [f for f in os.listdir(POSITION_DIR) if f.endswith("_position.csv")]
+        if files:
+            latest = sorted(files)[-1]
+            fpath = os.path.join(POSITION_DIR, latest)
+            try:
+                df = pd.read_csv(fpath)
+                codes.update(int(sid) for sid in df['SecurityID'].unique() if sid > 0)
+            except Exception:
+                pass
+
+    # 2. 合并 SELECTIVE_START_DATE 中的品种
+    try:
+        import json
+        with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        codes.update(int(k) for k in raw.keys())
+    except (FileNotFoundError, json.JSONDecodeError, ValueError):
+        pass
+
+    return sorted(codes)
+
+
+UNIVERSE_INT = []  # 不再使用，由 get_dynamic_universe() 替代
 
 
 def shorten_name(name):
@@ -78,8 +103,9 @@ def build_today_flow_detail():
     if df.empty:
         return None, date_str
 
-    # 过滤 universe
-    df = df[df['SecurityID'].isin(UNIVERSE_INT)]
+    # 过滤 universe（动态读取）
+    uni = get_dynamic_universe()
+    df = df[df['SecurityID'].isin(uni)]
     if df.empty:
         return None, date_str
 

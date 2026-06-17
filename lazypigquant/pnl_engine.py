@@ -33,45 +33,43 @@ def get_selective_start_date():
     try:
         with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
             raw = json.load(f)
-        return {int(k): v for k, v in raw.items()}
+        return {int(k): v for k, v in raw.items() if k != "_start_pnl"}
     except (FileNotFoundError, json.JSONDecodeError, ValueError):
         return {}
 
-UNIVERSE = [
-'501018',
-'510500',
-'512100',
-'513080',
-'513180',
-'513280',
-'513290',
-'513310',
-'513400',
-'513500',
-'513520',
-'513630',
-'513730',
-'518880',
-'520870',
-'159329',
-'159509',
-'159561',
-'159985',
-'164824',
-'159915',
-'515100',
-'588000',
-# 新加入的品种
-'159869',  # 游戏ETF
-'515880',  # 通信ETF
-'512480',  # 半导体ETF
-'512980',  # 传媒ETF
-'159518',  # 标普油气ETF嘉实
-'159732',  # 消费电子ETF华夏
-'515230',  # 软件ETF国泰
-'159562',  # 黄金股ETF华夏
-]
-UNIVERSE_INT = [int(i) for i in UNIVERSE]
+def get_start_pnl():
+    """读取起始 PnL 配置"""
+    try:
+        with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return float(raw.get("_start_pnl", 0))
+    except (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError):
+        return 0
+
+def get_dynamic_universe():
+    """从最新持仓文件读取所有标的代码，合并 SELECTIVE_START_DATE 中的品种"""
+    codes = set()
+
+    # 1. 从持仓文件获取
+    if os.path.isdir(POSITION_DIR):
+        files = [f for f in os.listdir(POSITION_DIR) if f.endswith("_position.csv")]
+        if files:
+            latest = sorted(files)[-1]
+            fpath = os.path.join(POSITION_DIR, latest)
+            try:
+                import pandas as pd
+                df = pd.read_csv(fpath)
+                codes.update(int(sid) for sid in df['SecurityID'].unique() if sid > 0)
+            except Exception:
+                pass
+
+    # 2. 合并 SELECTIVE_START_DATE 中的品种
+    for sid in get_selective_start_date():
+        codes.add(sid)
+
+    return sorted(codes)
+
+UNIVERSE_INT = []  # 不再使用，由 get_dynamic_universe() 替代
 
 
 def shorten_name(name):
@@ -123,11 +121,11 @@ def load_position(date_str):
     if 'MarketPrice' not in df.columns and 'MarketValue' in df.columns and 'VolumeTotal' in df.columns:
         # 用 MarketValue / VolumeTotal 反推 MarketPrice
         df['MarketPrice'] = df['MarketValue'].astype(float) / df['VolumeTotal'].astype(float).replace(0, np.nan)
-    df = df[df['SecurityID'].isin(UNIVERSE_INT)]
+    df = df[df['SecurityID'].isin(get_dynamic_universe())]
     # 选择性回溯：对指定标的，忽略 start_date 之前的持仓贡献
     _selective_pnl = get_selective_start_date()
     for sid, start_date in _selective_pnl.items():
-        if sid in UNIVERSE_INT and date_str < start_date:
+        if sid in get_dynamic_universe() and date_str < start_date:
             df = df[df['SecurityID'] != sid]
     df['SecurityID'] = df['SecurityID'].astype(int)
     return df
@@ -143,11 +141,11 @@ def load_trades(date_str):
     if os.path.getsize(filepath) < 5:
         return None
     df = pd.read_csv(filepath)
-    df = df[df['SecurityID'].isin(UNIVERSE_INT)]
+    df = df[df['SecurityID'].isin(get_dynamic_universe())]
     # 选择性回溯：对指定标的，忽略 start_date 之前的交易
     _selective_pnl = get_selective_start_date()
     for sid, start_date in _selective_pnl.items():
-        if sid in UNIVERSE_INT and date_str < start_date:
+        if sid in get_dynamic_universe() and date_str < start_date:
             df = df[df['SecurityID'] != sid]
     # 处理空文件或无匹配行的情况
     if df.empty:
