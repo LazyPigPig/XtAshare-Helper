@@ -215,6 +215,7 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
 
     parts.append('</head>')
     parts.append('<body>')
+    parts.append('<a href="/" style="display:inline-block;margin-bottom:16px;color:#3b82f6;text-decoration:none;font-size:13px;">← 返回首页</a>')
     parts.append('<div class="container">')
 
     parts.append('<!-- 标题 -->')

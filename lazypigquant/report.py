@@ -211,6 +211,7 @@ body {{ font-family: -apple-system, "Microsoft YaHei", sans-serif; background: v
 </head>
 <body>
 <div class="container">
+<a href="/" style="display:inline-block;margin-bottom:16px;color:#3b82f6;text-decoration:none;font-size:13px;position:relative;z-index:10;">← 返回首页</a>
 <!-- ========== 标题 ========== -->
 <div class="header">
 <h1> LazyPigQuant </h1>
