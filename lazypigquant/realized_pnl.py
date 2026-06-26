@@ -413,6 +413,8 @@ def build_realized_pnl_html(stocks=None, total_realized=None, total_trades=None,
     # 汇总指标
     trade_days = len(daily_chart) if daily_chart else 0
     avg_daily_pnl = round(total_realized / trade_days, 2) if trade_days > 0 else 0
+    daily_pnl_values = [d["dp"] for d in daily_chart]
+    _std = round((sum((v - avg_daily_pnl) ** 2 for v in daily_pnl_values) / trade_days) ** 0.5, 2) if trade_days > 0 else 0
     avg_cls = "positive" if avg_daily_pnl >= 0 else "negative"
     pnl_class = "positive" if total_realized >= 0 else "negative"
     metrics = f"""
@@ -511,6 +513,124 @@ def build_realized_pnl_html(stocks=None, total_realized=None, total_trades=None,
                     <td class="{pnl_cls}">{fmt_money(t["realized_pnl"])}</td>
                 </tr>\n"""
 
+    # 每日收益分布图 JavaScript（单独构建，避免大 f-string 中的 {} 冲突）
+    dist_chart_data = str([d["dp"] for d in daily_chart])
+    dist_chart_js = f"""
+<script>
+const rawPnl = {dist_chart_data};
+const n = rawPnl.length;
+const mean = rawPnl.reduce((a,b)=>a+b,0)/n;
+const std = Math.sqrt(rawPnl.reduce((a,b)=>a+(b-mean)**2,0)/n);
+const bins = Math.ceil(1 + 3.322 * Math.log(n));
+const binMin = Math.min(...rawPnl);
+const binMax = Math.max(...rawPnl);
+const binWidth = (binMax - binMin) / bins;
+const binLabels = [];
+const binCounts = [];
+for (let i = 0; i < bins; i++) {{
+    const left = binMin + i * binWidth;
+    const right = left + binWidth;
+    binLabels.push((i === 0) ? '<' + Math.round(right).toLocaleString()
+                              : (i === bins-1) ? '>' + Math.round(left).toLocaleString()
+                                               : Math.round(left).toLocaleString() + '~' + Math.round(right).toLocaleString());
+    let count = 0;
+    for (const v of rawPnl) {{
+        if (i === bins - 1) {{ if (v >= left && v <= right) count++; }}
+        else {{ if (v >= left && v < right) count++; }}
+    }}
+    binCounts.push(count);
+}}
+const normalCurve = binLabels.map((_, i) => {{
+    const x = binMin + (i + 0.5) * binWidth;
+    const z = (x - mean) / std;
+    const pdf = (1 / (std * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
+    return pdf * n * binWidth;
+}});
+
+// 最近交易日标记
+const latestPnl = rawPnl[rawPnl.length - 1];
+const latestBinIdx = Math.min(bins - 1, Math.max(0, Math.floor((latestPnl - binMin) / binWidth)));
+const latestLabel = binLabels[latestBinIdx];
+// 最近交易日在正态曲线上的y值
+const latestZ = (latestPnl - mean) / std;
+const latestPdf = (1 / (std * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * latestZ * latestZ);
+const latestY = latestPdf * n * binWidth;
+// 构建数据数组（正态曲线位置处标点）
+const latestDotData = binLabels.map((_, i) => i === latestBinIdx ? latestY : null);
+
+new Chart(document.getElementById('distChart').getContext('2d'), {{
+    type: 'bar',
+    data: {{
+        labels: binLabels,
+        datasets: [{{
+            label: '频数',
+            data: binCounts,
+            backgroundColor: 'rgba(59,130,246,0.5)',
+            borderColor: '#3b82f6',
+            borderWidth: 1,
+            order: 2,
+            yAxisID: 'y',
+        }},
+        {{
+            label: '正态拟合',
+            data: normalCurve,
+            type: 'line',
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34,197,94,0.1)',
+            fill: true,
+            tension: 0.4,
+            pointRadius: 0,
+            borderWidth: 2,
+            order: 1,
+            yAxisID: 'y',
+        }},
+        {{
+            label: '最近交易日',
+            data: latestDotData,
+            type: 'bar',
+            backgroundColor: 'rgba(245,158,11,0.6)',
+            borderColor: '#f59e0b',
+            borderWidth: 0,
+            pointRadius: 6,
+            order: 0,
+            yAxisID: 'y',
+        }},
+        {{
+            label: '最新·标签',
+            data: binLabels.map((_, i) => i === latestBinIdx ? latestY : null),
+            type: 'scatter',
+            backgroundColor: '#f59e0b',
+            borderColor: '#f59e0b',
+            pointRadius: 8,
+            pointBackgroundColor: '#f59e0b',
+            pointBorderColor: '#000',
+            pointBorderWidth: 2,
+            order: 0,
+            yAxisID: 'y',
+        }}]
+    }},
+    options: {{
+        responsive: true,
+        interaction: {{ mode: 'index', intersect: false }},
+        plugins: {{
+            legend: {{ labels: {{ color: '#888', font: {{ size: 12 }} }} }},
+            tooltip: {{ callbacks: {{ label: function(ctx) {{
+                if (ctx.dataset.label === '\\u9891\\u6570') return ctx.parsed.y + ' \\u5929';
+                return ctx.parsed.y.toFixed(2);
+            }} }} }}
+        }},
+        scales: {{
+            x: {{ ticks: {{ color: '#888', maxRotation: 45 }}, grid: {{ color: 'rgba(255,255,255,0.05)' }} }},
+            y: {{ beginAtZero: true, ticks: {{ color: '#888', stepSize: 1 }}, grid: {{ color: 'rgba(255,255,255,0.05)' }} }}
+        }}
+    }}
+}});
+</script>"""
+
+    # 累计曲线图数据
+    cum_labels = str([d["d"] for d in daily_chart])
+    cum_data = str([d["p"] for d in daily_chart])
+
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <title>已实现收益</title>
@@ -529,10 +649,10 @@ const ctx = document.getElementById('pnlChart').getContext('2d');
 new Chart(ctx, {{
     type: 'line',
     data: {{
-        labels: {[d["d"] for d in daily_chart]},
+        labels: {cum_labels},
         datasets: [{{
             label: '累计收益',
-            data: {[d["p"] for d in daily_chart]},
+            data: {cum_data},
             borderColor: '#22c55e',
             backgroundColor: 'rgba(34,197,94,0.1)',
             fill: true,
@@ -551,6 +671,17 @@ new Chart(ctx, {{
     }}
 }});
 </script>
+
+<!-- 每日收益分布图 -->
+<div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 24px;">
+    <div class="section-title">每日已实现收益分布</div>
+    <div style="font-size: 13px; color: var(--text-dim); margin-bottom: 12px;">
+        频数分布 + 正态拟合曲线（均值={fmt_money(avg_daily_pnl)}，标准差={fmt_money(_std)}，最近交易日={fmt_money(daily_chart[-1]["dp"]) if daily_chart else 0}）
+    </div>
+    <canvas id="distChart" height="80"></canvas>
+</div>
+
+{dist_chart_js}
 
 <div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 20px;">
 {table}

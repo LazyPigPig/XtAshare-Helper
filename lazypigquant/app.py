@@ -446,6 +446,11 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
         <div class="title">适配器</div>
         <div class="desc">管理 SELECTIVE_START_DATE 配置，控制标的历史回溯起始日期</div>
     </a>
+    <a href="/volatility" class="nav-card" target="_blank">
+        <div class="icon">&#x1F4C9;</div>
+        <div class="title">持仓波动率</div>
+        <div class="desc">各持仓标的半年/一年/三年年化波动率，按一年波幅降序</div>
+    </a>
 </div>
 
 <div class="footer">
@@ -653,10 +658,17 @@ def realized_pnl():
     return build_realized_pnl_html()
 
 
+@app.route("/volatility")
+def volatility():
+    from volatility_view import build_volatility_html
+    return build_volatility_html()
+
+
 @app.route("/unrealized-pnl")
 def unrealized_pnl():
     from unrealized_pnl import build_unrealized_pnl_html
     return build_unrealized_pnl_html()
+
 
 
 @app.route("/adapter", methods=["GET", "POST"])
