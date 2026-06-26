@@ -15,7 +15,7 @@ import json
 import threading
 from datetime import datetime
 
-from flask import Flask, jsonify, abort, request
+from flask import Flask, jsonify, abort, request, request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -451,6 +451,11 @@ body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: va
         <div class="title">持仓波动率</div>
         <div class="desc">各持仓标的半年/一年/三年年化波动率，按一年波幅降序</div>
     </a>
+    <a href="/cost" class="nav-card" target="_blank">
+        <div class="icon">&#x1F4B0;</div>
+        <div class="title">逐笔成本</div>
+        <div class="desc">查看备份委托队列 CSV，逐笔成交明细</div>
+    </a>
 </div>
 
 <div class="footer">
@@ -662,6 +667,22 @@ def realized_pnl():
 def volatility():
     from volatility_view import build_volatility_html
     return build_volatility_html()
+
+
+@app.route("/cost")
+def cost_list():
+    from cost_view import build_cost_list_html
+    return build_cost_list_html()
+
+
+@app.route("/cost-detail")
+def cost_detail():
+    from cost_view import build_cost_detail_html
+    date_str = request.args.get("date", "")
+    filename = request.args.get("file", "")
+    if not date_str or not filename:
+        return "参数缺失", 400
+    return build_cost_detail_html(date_str, filename)
 
 
 @app.route("/unrealized-pnl")

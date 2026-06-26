@@ -130,8 +130,9 @@ def generate_html_report(pnl_df, output_path):
     drawdowns = [round(x, 2) for x in pnl_df['drawdown'].tolist()]
     returns = [round(x, 4) for x in pnl_df['return_pct'].tolist()]
 
-    # 净值序列（累计盈亏 + 起始基数）
-    net_values = [round(x + start_pnl, 2) for x in pnl_df['net_value'].tolist()]
+    # 净值序列（归一化为净值比率，初始值=1）
+    initial_net = pnl_df['net_value'].iloc[0] if not pnl_df.empty else 1
+    net_values = [round((x + start_pnl) / initial_net, 3) for x in pnl_df['net_value'].tolist()]
 
     # 月度热力图数据
     years = sorted(heatmap_df['year'].unique())
@@ -245,7 +246,7 @@ body {{ font-family: -apple-system, "Microsoft YaHei", sans-serif; background: v
 </div>
 
 <div class="chart-card chart-full">
-<div class="chart-title">净值曲线 <span>（初始资金 50 万）</span></div>
+<div class="chart-title">净值曲线 <span>（初始值 = 1.000）</span></div>
 <div class="chart-container tall"><canvas id="nvChart"></canvas></div>
 </div>
 
@@ -370,7 +371,7 @@ new Chart(document.getElementById('nvChart'), {{
         plugins:{{legend:{{display:false}}}},
         scales:{{
             x:{{grid:{{color:GRID_COLOR}},ticks:{{color:TEXT_COLOR,maxTicksLimit:20,maxRotation:45}}}},
-            y:{{grid:{{color:GRID_COLOR}},ticks:{{color:TEXT_COLOR,callback:v=>'¥'+v.toLocaleString()}}}}
+            y:{{grid:{{color:GRID_COLOR}},ticks:{{color:TEXT_COLOR,callback:v=>v.toFixed(3)}}}}
         }},
     }}
 }});

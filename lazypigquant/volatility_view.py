@@ -197,15 +197,18 @@ def build_volatility_html():
         v6 = f"{r['vol_6m']:.1f}%" if r["vol_6m"] is not None else "-"
         v1 = f"{r['vol_1y']:.1f}%" if r["vol_1y"] is not None else "-"
         v3 = f"{r['vol_3y']:.1f}%" if r["vol_3y"] is not None else "-"
+        v6_raw = f"{r['vol_6m']:.1f}" if r["vol_6m"] is not None else "-999"
+        v1_raw = f"{r['vol_1y']:.1f}" if r["vol_1y"] is not None else "-999"
+        v3_raw = f"{r['vol_3y']:.1f}" if r["vol_3y"] is not None else "-999"
         v1_val = r["vol_1y"] if r["vol_1y"] is not None else 0
         v1_cls = "high-vol" if v1_val > 30 else ("mid-vol" if v1_val > 20 else "low-vol")
         rows.append(f"""<tr>
             <td>{r["name"]}</td>
             <td>{r["sec_id"]}</td>
-            <td class="{v1_cls}">{v6}</td>
-            <td class="{v1_cls}" style="font-weight:700;">{v1}</td>
-            <td>{v3}</td>
-            <td style="color:var(--text-dim);">{r["data_days"]}天</td>
+            <td class="{v1_cls}" data-sort="{v6_raw}">{v6}</td>
+            <td class="{v1_cls}" style="font-weight:700;" data-sort="{v1_raw}">{v1}</td>
+            <td data-sort="{v3_raw}">{v3}</td>
+            <td style="color:var(--text-dim);" data-sort="{r['data_days']}">{r["data_days"]}天</td>
         </tr>""")
 
     table_rows = "\n".join(rows)
@@ -221,7 +224,8 @@ def build_volatility_html():
         .nav-link { display:inline-block; margin-bottom:16px; color:var(--blue); text-decoration:none; font-size:13px; }
         .nav-link:hover { text-decoration:underline; }
         .data-table { width:100%; border-collapse:collapse; font-size:13px; }
-        .data-table th { background:#1a1d27; color:var(--text-dim); padding:10px 12px; text-align:right; font-weight:500; border-bottom:1px solid var(--border); position:sticky; top:0; }
+        .data-table th { background:#1a1d27; color:var(--text-dim); padding:10px 12px; text-align:right; font-weight:500; border-bottom:1px solid var(--border); position:sticky; top:0; user-select:none; }
+        .data-table th:hover { color:var(--text); }
         .data-table th:first-child { text-align:left; }
         .data-table td { padding:8px 12px; text-align:right; border-bottom:1px solid #1a1d27; }
         .data-table td:first-child { text-align:left; }
@@ -256,9 +260,13 @@ def build_volatility_html():
 <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:20px;">
     <div class="section-title">各标的波动率（按一年波动率降序）</div>
     <div style="overflow-x:auto;">
-    <table class="data-table">
+    <table class="data-table" id="volTable">
         <thead><tr>
-            <th>名称</th><th>代码</th><th>半年波动</th><th>一年波动</th><th>三年波动</th><th>数据天数</th>
+            <th>名称</th><th>代码</th>
+            <th onclick="sortTable(2)" style="cursor:pointer;">半年波动 <span class="sort-icon"></span></th>
+            <th onclick="sortTable(3)" style="cursor:pointer;">一年波动 <span class="sort-icon"></span></th>
+            <th onclick="sortTable(4)" style="cursor:pointer;">三年波动 <span class="sort-icon"></span></th>
+            <th>数据天数</th>
         </tr></thead>
         <tbody>
         {table_rows}
@@ -270,6 +278,31 @@ def build_volatility_html():
         <span><span style="color:var(--green);">●</span> 低(&lt;20%)</span>
     </div>
 </div>
+
+<script>
+let sortDir = [0, 0, -1, -1, -1, 0]; // 一列默认降序
+function sortTable(col) {{
+    const table = document.getElementById('volTable');
+    const tbody = table.querySelector('tbody');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    sortDir[col] = -sortDir[col];
+    const dir = sortDir[col];
+    rows.sort((a, b) => {{
+        const va = parseFloat(a.cells[col].getAttribute('data-sort') || '-999');
+        const vb = parseFloat(b.cells[col].getAttribute('data-sort') || '-999');
+        return dir * (va - vb);
+    }});
+    rows.forEach(r => tbody.appendChild(r));
+    // 更新图标
+    document.querySelectorAll('.sort-icon').forEach((el, i) => {{
+        const c = [2,3,4][i];
+        if (c === col) el.textContent = dir === 1 ? ' ▲' : ' ▼';
+        else el.textContent = '';
+    }});
+}}
+window.onload = function() {{ sortTable(3); }}; // 默认按一年波动降序
+</script>
+
 </body></html>"""
 
     return html
