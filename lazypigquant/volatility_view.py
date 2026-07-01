@@ -27,6 +27,10 @@ ETF_DATA_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "xtquant", "data", "etf_daily"
 )
+RESEARCH_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "xtquant", "research"
+)
 
 
 def to_etf_filename(sec_id: int) -> str:
@@ -147,6 +151,80 @@ def calc_volatility(prices, period_days):
     return round(annualized * 100, 2)
 
 
+def load_research_csv(filename):
+    """加载 research 目录下的行业/全市场波动率 CSV"""
+    filepath = os.path.join(RESEARCH_DIR, filename)
+    if not os.path.exists(filepath):
+        return None
+    try:
+        df = pd.read_csv(filepath, encoding="utf-8-sig")
+        # 清理第一列（无名的索引列）
+        df = df.loc[:, ~df.columns.str.contains("^Unnamed")]
+        return df
+    except Exception as e:
+        logger.warning(f"加载 {filename} 失败: {e}")
+        return None
+
+
+def build_research_table_html(df, title, sort_col="vol_1y", vol_cols=None, table_id="researchTable"):
+    """生成 research 波动率表格 HTML"""
+    if df is None or df.empty:
+        return f'<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:20px;margin-top:24px;"><div style="color:var(--text-dim);">{title}数据不可用</div></div>'
+
+    if vol_cols is None:
+        vol_cols = ["vol_20d_recent", "vol_60d_recent", "vol_1y", "vol_3y", "vol_5y"]
+
+    # 按指定列排序
+    if sort_col in df.columns:
+        df = df.sort_values(sort_col, ascending=False)
+
+    # 按 vol_1y 着色
+    def vol_class(v):
+        if pd.isna(v):
+            return ""
+        return "high-vol" if v > 0.30 else ("mid-vol" if v > 0.20 else "low-vol")
+
+    col_labels = {
+        "vol_20d_recent": "近20日",
+        "vol_60d_recent": "近60日",
+        "vol_60d_long": "60日长",
+        "vol_1y": "一年",
+        "vol_3y": "三年",
+        "vol_5y": "五年",
+        "vol_ratio": "波动比",
+    }
+
+    # 表头（支持排序）
+    header_parts = ['<th>名称</th>']
+    for idx, c in enumerate(vol_cols):
+        label = col_labels.get(c, c)
+        col_idx = idx + 1  # +1 because col 0 is "名称"
+        header_parts.append(f'<th onclick="sortTable(\'{table_id}\', {col_idx})" style="cursor:pointer;">{label} <span class="sort-icon"></span></th>')
+    header_html = "".join(header_parts)
+
+    rows = []
+    for _, r in df.iterrows():
+        name = str(r.get("name", ""))
+        vol_html = f'<td>{name}</td>'
+        for c in vol_cols:
+            v = r.get(c)
+            if pd.isna(v):
+                vol_html += '<td data-sort="-999">-</td>'
+            else:
+                pct = v * 100
+                cls = vol_class(v)
+                vol_html += f'<td class="{cls}" data-sort="{pct:.1f}">{pct:.1f}%</td>'
+        rows.append(f"<tr>{vol_html}</tr>")
+
+    return f"""<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:20px;margin-top:24px;">
+    <div class="section-title">{title}</div>
+    <div style="overflow-x:auto;max-height:500px;overflow-y:auto;">
+    <table class="data-table" id="{table_id}">
+        <thead><tr>{header_html}</tr></thead>
+        <tbody>{"".join(rows)}</tbody>
+    </table></div></div>"""
+
+
 def build_volatility_html():
     positions = get_latest_position()
     if not positions:
@@ -263,9 +341,9 @@ def build_volatility_html():
     <table class="data-table" id="volTable">
         <thead><tr>
             <th>名称</th><th>代码</th>
-            <th onclick="sortTable(2)" style="cursor:pointer;">半年波动 <span class="sort-icon"></span></th>
-            <th onclick="sortTable(3)" style="cursor:pointer;">一年波动 <span class="sort-icon"></span></th>
-            <th onclick="sortTable(4)" style="cursor:pointer;">三年波动 <span class="sort-icon"></span></th>
+            <th onclick="sortTable('volTable', 2)" style="cursor:pointer;">半年波动 <span class="sort-icon"></span></th>
+            <th onclick="sortTable('volTable', 3)" style="cursor:pointer;">一年波动 <span class="sort-icon"></span></th>
+            <th onclick="sortTable('volTable', 4)" style="cursor:pointer;">三年波动 <span class="sort-icon"></span></th>
             <th>数据天数</th>
         </tr></thead>
         <tbody>
@@ -279,14 +357,24 @@ def build_volatility_html():
     </div>
 </div>
 
+<!-- 行业波动率排名 -->
+{build_research_table_html(load_research_csv("etf_industry_volatility_ranking.csv"), "行业波动率排名", sort_col="vol_1y", table_id="industryTable")}
+
+<!-- 全市场波动率排名 -->
+{build_research_table_html(load_research_csv("etf_equity_volatility_ranking.csv"), "全市场波动率排名", sort_col="vol_1y", table_id="equityTable")}
+
 <script>
-let sortDir = [0, 0, -1, -1, -1, 0]; // 一列默认降序
-function sortTable(col) {{
-    const table = document.getElementById('volTable');
+// 通用表格排序
+let sortDir = {{}}; // tableId -> [[dir, dir, ...], ...]
+function sortTable(tblId, col) {{
+    const table = document.getElementById(tblId);
+    if (!table) return;
     const tbody = table.querySelector('tbody');
     const rows = Array.from(tbody.querySelectorAll('tr'));
-    sortDir[col] = -sortDir[col];
-    const dir = sortDir[col];
+    if (!sortDir[tblId]) sortDir[tblId] = [];
+    if (sortDir[tblId][col] === undefined) sortDir[tblId][col] = -1;
+    sortDir[tblId][col] = -sortDir[tblId][col];
+    const dir = sortDir[tblId][col];
     rows.sort((a, b) => {{
         const va = parseFloat(a.cells[col].getAttribute('data-sort') || '-999');
         const vb = parseFloat(b.cells[col].getAttribute('data-sort') || '-999');
@@ -294,13 +382,18 @@ function sortTable(col) {{
     }});
     rows.forEach(r => tbody.appendChild(r));
     // 更新图标
-    document.querySelectorAll('.sort-icon').forEach((el, i) => {{
-        const c = [2,3,4][i];
-        if (c === col) el.textContent = dir === 1 ? ' ▲' : ' ▼';
+    table.querySelectorAll('.sort-icon').forEach((el, i) => {{
+        const cols = {{}};
+        table.querySelectorAll('thead th').forEach((th, idx) => {{
+            if (th.hasAttribute('onclick')) cols[idx] = idx;
+        }});
+        if (i + 1 === col) el.textContent = dir === 1 ? ' ▲' : ' ▼';
         else el.textContent = '';
     }});
 }}
-window.onload = function() {{ sortTable(3); }}; // 默认按一年波动降序
+// 兼容旧版 volTable 排序
+function oldSort(col) {{ sortTable('volTable', col); }}
+window.onload = function() {{ sortTable('volTable', 3); }}; // 默认按一年波动降序
 </script>
 
 </body></html>"""
