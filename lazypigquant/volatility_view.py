@@ -31,6 +31,7 @@ RESEARCH_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "xtquant", "research"
 )
+WATCHLIST_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watchlist_config.json")
 
 
 def to_etf_filename(sec_id: int) -> str:
@@ -195,17 +196,18 @@ def build_research_table_html(df, title, sort_col="vol_1y", vol_cols=None, table
     }
 
     # 表头（支持排序）
-    header_parts = ['<th>名称</th>']
+    header_parts = ['<th>代码</th><th>名称</th>']
     for idx, c in enumerate(vol_cols):
         label = col_labels.get(c, c)
-        col_idx = idx + 1  # +1 because col 0 is "名称"
+        col_idx = idx + 2  # +2 because col 0=code, col 1=name
         header_parts.append(f'<th onclick="sortTable(\'{table_id}\', {col_idx})" style="cursor:pointer;">{label} <span class="sort-icon"></span></th>')
     header_html = "".join(header_parts)
 
     rows = []
     for _, r in df.iterrows():
+        code = str(r.get("code", ""))
         name = str(r.get("name", ""))
-        vol_html = f'<td>{name}</td>'
+        vol_html = f'<td>{code}</td><td>{name}</td>'
         for c in vol_cols:
             v = r.get(c)
             if pd.isna(v):
@@ -223,6 +225,156 @@ def build_research_table_html(df, title, sort_col="vol_1y", vol_cols=None, table
         <thead><tr>{header_html}</tr></thead>
         <tbody>{"".join(rows)}</tbody>
     </table></div></div>"""
+
+
+# ════════════════════════════════════════════════════════════════
+#  自选波动率
+# ════════════════════════════════════════════════════════════════
+
+def load_watchlist():
+    """加载自选列表"""
+    if not os.path.exists(WATCHLIST_PATH):
+        return []
+    try:
+        import json
+        with open(WATCHLIST_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+def save_watchlist(codes):
+    """保存自选列表"""
+    import json
+    with open(WATCHLIST_PATH, "w", encoding="utf-8") as f:
+        json.dump(codes, f, ensure_ascii=False, indent=2)
+
+
+def add_watchlist_code(code):
+    """添加自选代码"""
+    codes = load_watchlist()
+    code = code.strip().upper()
+    if code and code not in codes:
+        codes.append(code)
+        save_watchlist(codes)
+    return codes
+
+
+def remove_watchlist_code(code):
+    """移除自选代码"""
+    codes = load_watchlist()
+    code = code.strip().upper()
+    if code in codes:
+        codes.remove(code)
+        save_watchlist(codes)
+    return codes
+
+
+def build_watchlist_table_html():
+    """生成自选波动率表格 HTML"""
+    import json
+
+    codes = load_watchlist()
+
+    # 始终显示输入框，空列表时也显示
+    input_html = """
+<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:20px;margin-bottom:24px;">
+    <div class="section-title">自选波动率</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="watchlistInput" type="text" placeholder="输入代码如 515880.SH" style="flex:1;background:#0f1117;border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;" onkeydown="if(event.key==='Enter') addWatchlist()">
+        <button onclick="addWatchlist()" style="background:var(--blue);border:none;border-radius:6px;padding:8px 16px;color:white;font-weight:600;cursor:pointer;font-size:13px;">添加</button>
+    </div>"""
+
+    if not codes:
+        # 空列表时只展示输入框
+        return input_html + """
+    <div style="font-size:13px;color:var(--text-dim);padding:12px 0;">尚未添加自选标的，在上方输入代码后点击添加</div>
+</div>
+<script>
+function addWatchlist() {
+    const input = document.getElementById('watchlistInput');
+    const code = input.value.trim().toUpperCase();
+    if (!code) return;
+    window.location.href = '/watchlist-add?code=' + encodeURIComponent(code);
+}
+</script>"""
+
+    # 加载两个 research CSV 作为查找表
+    ind_df = load_research_csv("etf_industry_volatility_ranking.csv")
+    eq_df = load_research_csv("etf_equity_volatility_ranking.csv")
+
+    # 合并成 dict: code -> {name, vol_*}
+    lookup = {}
+    for df in [ind_df, eq_df]:
+        if df is not None:
+            for _, r in df.iterrows():
+                code = r.get("code", "")
+                if code:
+                    lookup[code] = r.to_dict()
+
+    vol_cols = ["vol_20d_recent", "vol_60d_recent", "vol_1y", "vol_3y", "vol_5y"]
+    col_labels = {"vol_20d_recent": "近20日", "vol_60d_recent": "近60日", "vol_1y": "一年", "vol_3y": "三年", "vol_5y": "五年"}
+
+    def vol_class(v):
+        if pd.isna(v):
+            return ""
+        return "high-vol" if v > 0.30 else ("mid-vol" if v > 0.20 else "low-vol")
+
+    # 表头（含排序）
+    header_parts = ['<th>代码</th><th>名称</th>']
+    for idx, c in enumerate(vol_cols):
+        label = col_labels.get(c, c)
+        col_idx = idx + 2  # +2 because col 0=code, col 1=name
+        header_parts.append(f'<th onclick="sortTable(\'watchlistTable\', {col_idx})" style="cursor:pointer;">{label} <span class="sort-icon"></span></th>')
+    header_html = "".join(header_parts)
+
+    # 行
+    rows = []
+    for code in codes:
+        info = lookup.get(code, {})
+        name = info.get("name", code) if info else code
+        vol_html = f'<td>{code}</td><td>{name}</td>'
+        has_data = False
+        for c in vol_cols:
+            v = info.get(c) if info else None
+            if pd.isna(v):
+                vol_html += '<td data-sort="-999">-</td>'
+            else:
+                has_data = True
+                pct = v * 100
+                cls = vol_class(v)
+                vol_html += f'<td class="{cls}" data-sort="{pct:.1f}">{pct:.1f}%</td>'
+        rows.append(f"<tr>{vol_html}</tr>")
+
+    remove_js = json.dumps(codes)
+    sq = chr(39)
+    remove_links = " ".join(f'<a href="/watchlist-remove?code={c}" style="color:var(--orange);text-decoration:none;margin-right:8px;" onclick="return confirm({sq}确认移除 {c}？{sq})">{c}</a>' for c in codes)
+
+    return f"""
+<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:20px;margin-bottom:24px;">
+    <div class="section-title">自选波动率</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="watchlistInput" type="text" placeholder="输入代码如 515880.SH" style="flex:1;background:#0f1117;border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;" onkeydown="if(event.key==='Enter') addWatchlist()">
+        <button onclick="addWatchlist()" style="background:var(--blue);border:none;border-radius:6px;padding:8px 16px;color:white;font-weight:600;cursor:pointer;font-size:13px;">添加</button>
+    </div>
+    <div style="overflow-x:auto;max-height:500px;overflow-y:auto;">
+    <table class="data-table" id="watchlistTable">
+        <thead><tr>{header_html}</tr></thead>
+        <tbody>{"".join(rows)}</tbody>
+    </table></div>
+    <div style="margin-top:8px;font-size:12px;color:var(--text-dim);">
+        点击代码从自选移除: {remove_links}
+    </div>
+</div>
+
+<script>
+function addWatchlist() {{
+    const input = document.getElementById('watchlistInput');
+    const code = input.value.trim().toUpperCase();
+    if (!code) return;
+    window.location.href = '/watchlist-add?code=' + encodeURIComponent(code);
+}}
+</script>"""
 
 
 def build_volatility_html():
@@ -327,6 +479,9 @@ def build_volatility_html():
 {nav}
 <div class="page-title">持仓波动率分析</div>
 <div class="page-subtitle">基于每日持仓 MarketPrice 重建价格序列计算年化波动率 | {date_fmt}</div>
+
+<!-- 自选波动率 -->
+{build_watchlist_table_html()}
 
 <div class="metrics-grid">
     <div class="metric-card"><div class="metric-label">持仓品种数</div><div class="metric-value neutral">{len(results)}</div></div>

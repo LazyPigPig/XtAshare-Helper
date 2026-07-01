@@ -15,7 +15,7 @@ import json
 import threading
 from datetime import datetime
 
-from flask import Flask, jsonify, abort, request, request
+from flask import Flask, jsonify, abort, request, redirect, request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -683,6 +683,24 @@ def cost_detail():
     if not date_str or not filename:
         return "参数缺失", 400
     return build_cost_detail_html(date_str, filename)
+
+
+@app.route("/watchlist-add")
+def watchlist_add():
+    from volatility_view import add_watchlist_code
+    code = request.args.get("code", "").strip()
+    if code:
+        add_watchlist_code(code)
+    return redirect("/volatility")
+
+
+@app.route("/watchlist-remove")
+def watchlist_remove():
+    from volatility_view import remove_watchlist_code
+    code = request.args.get("code", "").strip()
+    if code:
+        remove_watchlist_code(code)
+    return redirect("/volatility")
 
 
 @app.route("/unrealized-pnl")
