@@ -96,7 +96,7 @@ def build_adapter_html(message=""):
     # 配置表格（跳过 _start_pnl）
     rows = ""
     for sid_str, date_str in sorted(config.items()):
-        if sid_str == "_start_pnl":
+        if sid_str.startswith("_"):
             continue
         sid = int(sid_str)
         sname = ""

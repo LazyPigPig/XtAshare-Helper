@@ -34,7 +34,7 @@ def get_selective_start_date():
     try:
         with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
             raw = json.load(f)
-        return {int(k): v for k, v in raw.items() if k != "_start_pnl"}
+        return {int(k): v for k, v in raw.items() if not k.startswith("_")}
     except (FileNotFoundError, json.JSONDecodeError, ValueError):
         return {}
 
@@ -44,6 +44,16 @@ def get_start_pnl():
         with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
             raw = json.load(f)
         return float(raw.get("_start_pnl", 0))
+    except (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError):
+        return 0
+
+
+def get_initial_capital():
+    """读取初始本金配置"""
+    try:
+        with open(SELECTIVE_CONFIG_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return float(raw.get("_initial_capital", 0))
     except (FileNotFoundError, json.JSONDecodeError, ValueError, TypeError):
         return 0
 
@@ -170,6 +180,8 @@ def calc_realized_pnl_lifo():
                 if sec_id not in universe:
                     continue
 
+                trade_date = row.get("TradingDay", "")  # YYYYMMDD（提前获取，用于选择性回溯判断）
+
                 # 选择性回溯：对部分标的忽略指定日期之前的交易
                 if sec_id in get_selective_start_date() and trade_date < get_selective_start_date()[sec_id]:
                     continue
@@ -178,7 +190,7 @@ def calc_realized_pnl_lifo():
                 volume = int(float(row.get("TradeVolume", 0)))
                 price = float(row.get("TradePrice", 0))
                 name = row.get("SecurityName", str(sec_id))
-                trade_date = row.get("TradingDay", "")  # YYYYMMDD
+                # trade_date 已提前获取
 
                 # 初始化标的仓位栈
                 if sec_id not in positions:
