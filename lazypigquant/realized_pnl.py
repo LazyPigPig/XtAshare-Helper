@@ -642,6 +642,8 @@ new Chart(document.getElementById('distChart').getContext('2d'), {{
     # 累计曲线图数据
     cum_labels = str([d["d"] for d in daily_chart])
     cum_data = str([d["p"] for d in daily_chart])
+    daily_pnl_labels = str([d["d"] for d in daily_chart])
+    daily_pnl_data = str([d["dp"] for d in daily_chart])
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -678,6 +680,37 @@ new Chart(ctx, {{
         plugins: {{ legend: {{ display: false }} }},
         scales: {{
             x: {{ ticks: {{ color: '#888', maxTicksLimit: 20 }}, grid: {{ color: 'rgba(255,255,255,0.05)' }} }},
+            y: {{ ticks: {{ color: '#888', callback: function(v) {{ return v.toLocaleString(); }} }}, grid: {{ color: 'rgba(255,255,255,0.05)' }} }}
+        }}
+    }}
+}});
+</script>
+
+<!-- 每日收益柱状图 -->
+<div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 24px;">
+    <div class="section-title">每日已实现收益</div>
+    <canvas id="dailyPnlBarChart" height="80"></canvas>
+</div>
+
+<script>
+const ctx2 = document.getElementById('dailyPnlBarChart').getContext('2d');
+new Chart(ctx2, {{
+    type: 'bar',
+    data: {{
+        labels: {daily_pnl_labels},
+        datasets: [{{
+            label: '每日收益',
+            data: {daily_pnl_data},
+            backgroundColor: {daily_pnl_data}.map(v => v >= 0 ? 'rgba(34,197,94,0.6)' : 'rgba(239,68,68,0.6)'),
+            borderColor: {daily_pnl_data}.map(v => v >= 0 ? '#22c55e' : '#ef4444'),
+            borderWidth: 1,
+        }}]
+    }},
+    options: {{
+        responsive: true,
+        plugins: {{ legend: {{ display: false }} }},
+        scales: {{
+            x: {{ ticks: {{ color: '#888', maxTicksLimit: 20 }}, grid: {{ display: false }} }},
             y: {{ ticks: {{ color: '#888', callback: function(v) {{ return v.toLocaleString(); }} }}, grid: {{ color: 'rgba(255,255,255,0.05)' }} }}
         }}
     }}
